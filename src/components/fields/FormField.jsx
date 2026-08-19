@@ -1,6 +1,7 @@
 import React from 'react';
 import { S } from '../../config/theme';
 import { styles } from '../../styles/shared';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { evaluateConditions, isConditionallyRequired, isConditionallyDisabled } from '../../lib/validation';
 import {
   TextField, TextareaField, NumberField, DateField, TimeField,
@@ -11,6 +12,15 @@ import {
 
 // P4: widthMap outside render
 const widthMap = { full: '100%', half: 'calc(50% - 8px)', third: 'calc(33.33% - 11px)' };
+// Responsive collapse (P0 always-responsive): half/third fields keep their percentage width
+// on narrow viewports and get squished into unreadable columns (the "sieht komisch aus,
+// muss ich am großen Monitor öffnen?" bug). Collapse them below common breakpoints.
+// Inline (nicht CSS-@media), da FormPilot als Embeddable-SDK ohne externes Stylesheet läuft.
+const responsiveWidth = (width, isNarrow, isTablet) => {
+  if (isNarrow) return '100%';                                  // Phone / schmales Panel → 1 Spalte
+  if (isTablet && width === 'third') return 'calc(50% - 8px)';  // Tablet → max. 2 Spalten
+  return widthMap[width] || '100%';
+};
 
 // ═══ FEATURE: Repeater Field ═══
 // P4: All style objects extracted outside render
@@ -108,6 +118,10 @@ const RepeaterField = ({ field, value, onChange, formData }) => {
 
 // ═══ FEATURE: Form Field Renderer (Chat F.1 + Signature/Photo) ═══
 export const FormField = React.memo(({ field, value, onChange, error, formData, customFieldTypes, readOnly }) => {
+  // Hooks vor jedem early-return (Rules of Hooks). Reagiert live auf Fenster-Resize.
+  const isNarrow = useMediaQuery('(max-width: 640px)');
+  const isTablet = useMediaQuery('(max-width: 900px)');
+  const fieldWidth = responsiveWidth(field.width, isNarrow, isTablet);
   if (field.conditions && !evaluateConditions(field.conditions, field.conditionLogic, formData)) return null;
 
   // ═══ Custom Field Types Plugin System ═══
@@ -116,7 +130,7 @@ export const FormField = React.memo(({ field, value, onChange, error, formData, 
     const disabled = isConditionallyDisabled(field, formData);
     const condRequired = isConditionallyRequired(field, formData);
     return (
-      <div style={{ width: widthMap[field.width] || '100%', minWidth: 0, opacity: disabled ? 0.5 : 1, pointerEvents: disabled ? 'none' : 'auto' }}>
+      <div style={{ width: fieldWidth, minWidth: 0, opacity: disabled ? 0.5 : 1, pointerEvents: disabled ? 'none' : 'auto' }}>
         {field.label && <label style={styles.fieldLabel}>{field.label}{(field.required || condRequired) && <span style={{ color: S.colors.danger, marginLeft: '4px' }} aria-hidden="true">*</span>}</label>}
         <CustomComponent
           field={field}
@@ -160,7 +174,7 @@ export const FormField = React.memo(({ field, value, onChange, error, formData, 
     }
   };
   return (
-    <div style={{ width: widthMap[field.width] || '100%', minWidth: 0, opacity: disabled ? 0.5 : 1, pointerEvents: disabled ? 'none' : 'auto' }} role={disabled ? 'group' : undefined} aria-disabled={disabled || undefined}>
+    <div style={{ width: fieldWidth, minWidth: 0, opacity: disabled ? 0.5 : 1, pointerEvents: disabled ? 'none' : 'auto' }} role={disabled ? 'group' : undefined} aria-disabled={disabled || undefined}>
       {field.label && <label htmlFor={fieldInputId} style={styles.fieldLabel}>{field.label}{(field.required || condRequired) && <span style={{ color: S.colors.danger, marginLeft: '4px' }} aria-hidden="true">*</span>}{(field.required || condRequired) && <span className="sr-only"> (Pflichtfeld)</span>}</label>}
       {renderInput()}
       {error && <div id={errorId} role="alert" style={styles.fieldError}>{error}</div>}
